@@ -1,42 +1,49 @@
 # AGENTS.md — Diretrizes de Governança para Agentes de IA
 
-Este documento define as regras inegociáveis para qualquer agente de codificação (Antigravity, OpenCode, Cursor, Copilot) que opere neste repositório.
+Este documento define regras específicas e verificáveis para qualquer agente de codificação (Antigravity, OpenCode, Cursor, Copilot) que opere no repositório `zeladoria-ifpi`.
 
 ---
 
-## 1. Imutabilidade da Especificação Funcional
-- **Proibição absoluta** de alterar requisitos, contratos BDD, nomes de colunas ou regras de negócio definidos em `ESPECIFICACAO-MVP.md` sem autorização explícita e prévia da equipe humana.
-- O arquivo `ESPECIFICACAO-MVP.md` e o esquema relacional do PostgreSQL constituem o **Oráculo da Verdade** do projeto.
+## 1. Comandos Oficiais do Projeto
+- **Executar todos os testes (offline, sem segredos):** `npm test`
+- **Executar em modo demonstração (dados fictícios em memória):** `npm run demo`
+- **Executar em modo padrão (usa Supabase se `.env.local` configurado, senão memória):** `npm start`
+- **Smoke test direto no Supabase (requer `.env.local`):** `npm run smoke-test`
 
-## 2. Implementação Incremental Estrita
-- O desenvolvimento deve ocorrer **um Requisito Funcional (RF) por vez**, em commits atômicos e verificáveis.
-- É proibido gerar código monolítico não solicitado ou adicionar funcionalidades presentes na seção **"Lista Proibida — FORA DO MVP 1"** do `README.md`.
+---
 
-## 3. Obrigação de Verificação (Sucesso e Falha)
-- Toda função de persistência ou validação implementada deve contemplar tratamento defensivo (`try/catch`, validação *Fail Fast* de entrada vazia e verificação explícita do objeto `error` retornado pelo Supabase).
-- Nenhum requisito é considerado concluído sem comprovação prática (via interface ou script de *Smoke Test* como `src/services/test-insert.js`) cobrindo tanto o cenário de sucesso quanto o comportamento defensivo em caso de falha.
+## 2. Guardrails Inegociáveis de Verificação (Aulas 12 e 14)
+- **Não modifique testes apenas para fazê-los passar.** A suíte em `test/*.test.js` e o schema em `supabase/schema.sql` constituem o **Oráculo** do projeto.
+- **Não instale novas dependências ou pacotes externos sem autorização explícita da equipe humana.** O servidor HTTP, roteamento, interface web e testes utilizam apenas módulos nativos do Node.js (`node:http`, `node:test`, `node:assert`, `node:crypto`), mantendo `@supabase/supabase-js` como única dependência.
+- **Não afirme que executou testes se não executou o comando real no terminal.** Toda mudança de regra de negócio deve seguir o ciclo RED → implementação cirúrgica → GREEN → auditoria de `git diff`.
+- **Não altere requisitos, contratos BDD ou colunas de `ESPECIFICACAO-MVP.md` sem aprovação prévia da equipe.**
 
-## 4. Blindagem Estrita de Credenciais e Segredos
-- **PROIBIÇÃO CRÍTICA:** Nunca inserir URLs reais de projeto, chaves `anon` reais ou, sob nenhuma hipótese, a chave administrativa `service_role` diretamente no código-fonte ou em arquivos rastreados pelo Git.
-- É obrigatório manter `.env`, `.env.local`, `.env.*.local` e `*.env` listados no `.gitignore`.
-- Apenas o arquivo `.env.example`, contendo placeholders genéricos sem valor sensível, pode ser versionado no repositório.
+---
 
-## 5. Comportamento ante Ambiguidade
-- Diante de qualquer requisito ambíguo, ausência de variável de ambiente ou conflito entre código e schema do banco, o agente deve **parar imediatamente e perguntar à equipe humana** antes de assumir valores padrão silenciosos ou alterar a arquitetura.
+## 3. Implementação Incremental e Escopo
+- Trabalhe em **pequenos lotes (um requisito ou correção por vez)** com commits semânticos e atômicos.
+- **Proibido adicionar funcionalidades da Lista Proibida do `README.md`** (upload de mídia, planta 3D/GPS, chat em tempo real, integração SUAP, app mobile nativo, painel multi-nível).
 
-## 6. Diretrizes Éticas, de Segurança e LGPD do Domínio
-- **Minimização de Dados (Art. 6º, III da LGPD):** Os registros de chamados da Zeladoria IFPI devem conter apenas informações técnicas sobre o patrimônio/ambiente (bloco, sala, categoria, descrição do defeito no equipamento e nível de criticidade).
-- É estritamente proibido criar campos ou solicitar dados pessoais sensíveis, CPF, endereço residencial, telefone particular ou imagens de pessoas.
-- **Princípio do Oráculo:** Qualquer campo oriundo de classificação automática ou IA (`criticidade`, `categoria`, `status`) deve ser validado por constraints determinísticas (`CHECK`) no PostgreSQL do Supabase.
+---
 
-## 7. Estilo Arquitetural REST (Roy Fielding, 2000) e Semântica HTTP (Aula 10)
-- **Substantivos no Plural:** Todas as URIs de recursos devem utilizar substantivos no plural (`/api/v1/chamados`). É proibido criar rotas baseadas em verbos/RPC (como `/criarChamado` ou `GET /excluir?id=10`).
-- **Semântica Estrita de Métodos e Status Codes:**
-  - `POST /api/v1/chamados` **DEVE** retornar `HTTP 201 Created` com o cabeçalho `Location: /api/v1/chamados/:id` e o recurso criado no corpo JSON.
-  - `GET /api/v1/chamados` **DEVE** retornar `HTTP 200 OK` com array JSON (operação estritamente **segura** e **idempotente**).
-  - `GET /api/v1/chamados/:id` **DEVE** retornar `HTTP 200 OK` com o objeto JSON ou `HTTP 404 Not Found`.
-  - `PUT /api/v1/chamados/:id` **DEVE** ser **idempotente**, retornando `HTTP 200 OK` com o recurso atualizado, `HTTP 400 Bad Request` ou `HTTP 404 Not Found`.
-  - `DELETE /api/v1/chamados/:id` **DEVE** ser **idempotente**, retornando `HTTP 204 No Content` **sem corpo** na resposta (ou `HTTP 404 Not Found` se inexistente).
-  - Payloads inválidos ou campos obrigatórios ausentes **DEVEM** retornar `HTTP 400 Bad Request` com `{ "erro": "..." }` (nunca retornar `200 OK` com mensagem de erro nem estourar `500` não tratado).
-  - **Statelessness:** O servidor não deve reter sessão em memória (`req.session` proibido).
-- **Arquitetura em 4 Camadas:** `services/config` -> `repositories` -> `controllers` -> `routes` -> `server`.
+## 4. Blindagem Estrita de Credenciais, Segredos e LGPD
+- **PROIBIÇÃO CRÍTICA:** Nunca inserir URLs reais do Supabase, chaves `anon`, chaves `service_role`, senhas ou tokens no código-fonte, em testes, em documentação ou no histórico Git.
+- Manter `.env`, `.env.local`, `.env.*.local` e `*.env` listados no `.gitignore`. Apenas `.env.example` (com placeholders genéricos) pode ser versionado.
+- **Minimização de Dados (LGPD — Art. 6º, III):** Os chamados registram apenas dados patrimoniais/ambientais (`titulo`, `descricao`, `sala_bloco`, `categoria`, `criticidade`, `status` e identificação funcional opcional). Nunca solicitar ou incluir CPF, telefone pessoal, e-mail pessoal, fotos ou nomes reais em seeds/exemplos.
+
+---
+
+## 5. Princípio do Oráculo e Arquitetura RESTful
+- **Domínios fechados:**
+  - `categoria`: `climatizacao`, `eletrica`, `rede_ti`, `mobiliario`, `projetor_av`, `estrutura`
+  - `criticidade`: `baixa`, `media`, `critica`
+  - `status`: `aberto`, `em_atendimento`, `resolvido`, `cancelado`
+- **Semântica HTTP estrita (`/api/v1/chamados`):**
+  - `POST /api/v1/chamados` → `201 Created` + header `Location: /api/v1/chamados/:id`.
+  - `GET /api/v1/chamados` → `200 OK` com array JSON ordenado por criticidade (`critica > media > baixa`) e `created_at` decrescente.
+  - `GET /api/v1/chamados/:id` → `200 OK`, `400 Bad Request` (UUID inválido) ou `404 Not Found`.
+  - `PUT /api/v1/chamados/:id` → idempotente; valida transições de status (`aberto -> em_atendimento | cancelado`, `em_atendimento -> resolvido | cancelado`; `resolvido` e `cancelado` são terminais); retorna `200 OK`, `400 Bad Request` ou `404 Not Found`.
+  - `DELETE /api/v1/chamados/:id` → `204 No Content` **sem corpo** (ou `404 Not Found`).
+  - Payloads inválidos devem retornar `400 Bad Request` com `{ "erro": "..." }` (nunca `200` com erro nem `500` não tratado).
+- **Arquitetura em camadas:** `domain` (regras puras) + `services` → `repositories` → `controllers` → `routes` → `server` (+ `public/` estático).
+- **Ambiguidade:** diante de qualquer conflito entre código, testes e especificação, pare e consulte a equipe humana antes de assumir valores silenciosos.

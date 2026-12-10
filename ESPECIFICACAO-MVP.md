@@ -33,26 +33,26 @@ Documento normativo de requisitos funcionais e contratos comportamentais (**BDD 
 
 ## RF-02: Triagem e Classificação de Criticidade (Princípio do Oráculo)
 
-- **Ator:** Sistema de Triagem / Agente Classificador de IA validado pelo Banco Relacional (Oráculo).
+- **Ator:** Sistema de Triagem Determinística (`src/domain/regrasChamados.js`) validado pela API e pelo Banco Relacional (Oráculo).
 - **Entradas:**
-  - `criticidade` (`VARCHAR(20)`, obrigatório, padrão `'media'`): Nível de urgência atribuído ao chamado, pertencente estritamente a `('baixa', 'media', 'critica')`.
-- **Regras de Negócio (Refinadas após Auditoria Técnica):**
-  1. **Princípio do Oráculo:** Mesmo que um modelo de IA ou cliente externo tente classificar a urgência com termos subjetivos ou alucinados (ex.: `"super_urgente"`, `"altissima"`, `"10"`), o PostgreSQL deve impor a constraint `CHECK (criticidade IN ('baixa', 'media', 'critica'))`.
-  2. Critério determinístico de classificação:
-     - `'critica'`: falhas de `eletrica` com risco/pane total, `rede_ti` ou `climatizacao` que paralisem laboratório de aula prática;
-     - `'media'`: falha parcial de `projetor_av`, `climatizacao` ou `rede_ti` que permita continuidade parcial da atividade;
-     - `'baixa'`: ajustes pontuais de `mobiliario` ou `estrutura` sem bloqueio de uso da sala.
+  - `criticidade` (`VARCHAR(20)`, opcional na requisição `POST` — se omitida, calculada automaticamente por `classificarCriticidade()`; obrigatória no banco com padrão `'media'`): Nível de urgência pertencente estritamente a `('baixa', 'media', 'critica')`.
+- **Regras de Negócio (Refinadas após Auditoria Técnica e Revisão Humana):**
+  1. **Princípio do Oráculo:** Mesmo que um modelo de IA ou cliente externo tente classificar a urgência com termos subjetivos ou alucinados (ex.: `"super_urgente"`, `"urgencia_alucinada_999"`), a API (`400 Bad Request`) e o PostgreSQL (`CHECK (criticidade IN ('baixa', 'media', 'critica'))`) bloqueiam a gravação.
+  2. **Triagem determinística (`classificarCriticidade`):** normaliza acentos e caixa do `titulo` e `descricao`, valida a `categoria` contra o domínio oficial (lançando erro *Fail Fast* se inválida) e aplica:
+     - `'critica'`: falhas de `eletrica` com termos de risco/pane (`curto-circuito`, `curto circuito`, `choque`, `faisca`, `queimado`, `fumaca`, `incendio`, `pane total`, `sem energia`, `fio desencapado`, `disjuntor`), `climatizacao` inoperante/vazando (`pingando`, `vazando`, `inoperante`, `sem refrigerar`, `nao liga`, `nao gela`), `rede_ti` paralisando aula (`sem internet`, `sem rede`, `inoperante`, `paralis`, `fora do ar`, `sem conexao`), ou `projetor_av` com risco elétrico (`curto-circuito`, `choque`, `faisca`, `queimado`, `fumaca`);
+     - `'media'`: demais falhas parciais de `projetor_av`, `climatizacao`, `rede_ti` ou `eletrica` sem risco/paralisação total (evitando falsos positivos como `"cabo curto"`);
+     - `'baixa'`: ajustes pontuais de `mobiliario` ou `estrutura`.
 - **Saída Observável:**
-  - **Na interface/terminal:** Chamado salvo com a coluna `criticidade` preenchida com um dos 3 valores determinísticos.
-  - **No banco de dados (Supabase):** Constraint `chamados_criticidade_check` ativa bloqueando qualquer valor fora da lista permitida.
+  - **Na interface/API:** Chamado salvo com a coluna `criticidade` preenchida com um dos 3 valores determinísticos e exibido com selo visual correspondente.
+  - **No banco de dados (Supabase):** Constraint `chamados_criticidade_oraculo` ativa bloqueando qualquer valor fora da lista permitida.
 - **Cenário de Sucesso (BDD):**
-  - **Dado que** um chamado da categoria `"eletrica"` na sala `"CTC-B3-18"` é classificado com criticidade `"critica"`,
-  - **Quando** o registro é enviado para persistência no Supabase,
-  - **Então** o banco valida a constraint e armazena o chamado com `criticidade = 'critica'`.
+  - **Dado que** um chamado da categoria `"eletrica"` relata `"Curto-circuito na tomada do laboratorio"` sem informar `criticidade` manualmente,
+  - **Quando** o registro é enviado via `POST /api/v1/chamados`,
+  - **Então** o sistema aplica `classificarCriticidade()`, atribui `criticidade = 'critica'` e retorna `HTTP 201 Created`.
 - **Cenário de Falha (BDD):**
-  - **Dado que** uma saída alucinada ou requisição malformada envia `criticidade = "urgencia_maxima"`,
-  - **Quando** tenta inserir o registro na tabela `chamados_manutencao`,
-  - **Então** o PostgreSQL rejeita a transação por violação de `CHECK constraint` e nenhuma linha inválida é gravada.
+  - **Dado que** uma saída alucinada ou requisição malformada envia `criticidade = "urgencia_alucinada_999"`,
+  - **Quando** tenta inserir o registro na API ou na tabela `chamados_manutencao`,
+  - **Então** a operação é rejeitada (`HTTP 400 Bad Request` / violação de `CHECK constraint`) e nenhuma linha inválida é gravada.
 
 ---
 
@@ -60,20 +60,21 @@ Documento normativo de requisitos funcionais e contratos comportamentais (**BDD 
 
 - **Ator:** Comunidade acadêmica (Alunos, Docentes e Equipe de Manutenção).
 - **Entradas:**
-  - Consulta de leitura (`SELECT`) na tabela `public.chamados_manutencao` via Supabase SDK sob política RLS pública do MVP 1.
+  - Requisição `GET /api/v1/chamados` com filtros opcionais `?categoria=`, `?status=` e `?criticidade=`.
 - **Regras de Negócio:**
-  1. A política de Row Level Security (`Permitir leitura publica`) deve autorizar `SELECT` com `USING (true)` nesta etapa inicial do MVP 1.
-  2. Os registros retornados devem conter `id`, `titulo`, `sala_bloco`, `categoria`, `criticidade`, `status` e `created_at`.
+  1. Os registros retornados devem conter `id`, `titulo`, `descricao`, `sala_bloco`, `categoria`, `criticidade`, `status`, `solicitante_nome` e `created_at`.
+  2. **Ordenação prioritária (`ordenarChamados`):** os chamados são retornados ordenados primeiro por criticidade (`critica` > `media` > `baixa`) e, em caso de empate, por `created_at` mais recente primeiro, sem mutar a coleção original.
+  3. No Supabase, a política RLS (`Permitir leitura publica`) autoriza `SELECT` para a fase MVP 1.
 - **Saída Observável:**
-  - Lista de chamados visível no Table Editor e retornada pela API REST (PostgREST) via porta 443 HTTPS.
+  - Lista de chamados priorizada na interface Web (`/`) e retornada em JSON pela API (`GET /api/v1/chamados`).
 - **Cenário de Sucesso (BDD):**
-  - **Dado que** existem chamados previamente cadastrados na tabela `chamados_manutencao`,
-  - **Quando** o cliente executa a leitura ou `.insert().select()`,
-  - **Então** o Supabase retorna os dados do registro criado sem erro de permissão RLS (`42501`).
+  - **Dado que** existem chamados cadastrados com criticidades `'baixa'`, `'media'` e `'critica'`,
+  - **Quando** o cliente consulta `GET /api/v1/chamados`,
+  - **Então** a API retorna `HTTP 200 OK` com os chamados críticos no topo e desempate pelo mais recente.
 - **Cenário de Falha (BDD):**
-  - **Dado que** o RLS está ativado na tabela mas a política de `SELECT` não foi criada,
-  - **Quando** o cliente tenta ler os chamados ou usar `.insert().select()`,
-  - **Então** o banco bloqueia a leitura com erro de política de segurança (`row-level security policy`).
+  - **Dado que** um cliente consulta `GET /api/v1/chamados/nao-e-um-uuid` ou um UUID inexistente,
+  - **Quando** a API processa a requisição,
+  - **Então** retorna `HTTP 400 Bad Request` para UUID malformado e `HTTP 404 Not Found` para UUID inexistente.
 
 ---
 
@@ -81,37 +82,44 @@ Documento normativo de requisitos funcionais e contratos comportamentais (**BDD 
 
 - **Ator:** Equipe de Zeladoria / Manutenção do Campus.
 - **Entradas:**
-  - `status` (`VARCHAR(20)`, obrigatório, padrão `'aberto'`): Estado atual do chamado no fluxo de atendimento.
+  - `status` (`VARCHAR(20)`, obrigatório, padrão `'aberto'`): Estado atual do chamado no fluxo de atendimento, atualizado via `PUT /api/v1/chamados/:id`.
 - **Regras de Negócio:**
   1. Todo novo chamado nasce obrigatoriamente com `status = 'aberto'` se não informado.
-  2. O banco de dados restringe a coluna `status` exclusivamente aos valores `('aberto', 'em_atendimento', 'resolvido', 'cancelado')` via constraint `CHECK`.
+  2. Os únicos valores válidos são `('aberto', 'em_atendimento', 'resolvido', 'cancelado')`, reforçados pela API e por `CHECK` no PostgreSQL.
+  3. **Máquina de estados (`validarTransicaoStatus`):**
+     - `'aberto'` → `'em_atendimento'` ou `'cancelado'` (bloqueia salto direto `aberto -> resolvido`);
+     - `'em_atendimento'` → `'resolvido'` ou `'cancelado'` (bloqueia regressão `em_atendimento -> aberto`);
+     - `'resolvido'` e `'cancelado'` são **estados terminais** (não permitem reabertura nem alteração para outro estado);
+     - Manter o mesmo status válido é permitido para preservar a **idempotência** do método `PUT`.
 - **Saída Observável:**
-  - Status determinístico persistido em cada linha da tabela `chamados_manutencao`.
+  - Status atualizado via `PUT /api/v1/chamados/:id` (`HTTP 200 OK`) e refletido na interface Web com botões apenas para transições válidas.
 - **Cenário de Sucesso (BDD):**
-  - **Dado que** um novo chamado é enviado sem especificar manualmente o status,
-  - **Quando** o PostgreSQL processa o `INSERT`,
-  - **Então** a linha é gravada automaticamente com `status = 'aberto'`.
+  - **Dado que** um chamado está em `status = 'aberto'`,
+  - **Quando** a equipe atualiza para `'em_atendimento'` e posteriormente para `'resolvido'`,
+  - **Então** ambas as transições são aceitas com `HTTP 200 OK`.
 - **Cenário de Falha (BDD):**
-  - **Dado que** uma requisição tenta gravar `status = 'esquecido'`,
-  - **Quando** o comando chega ao PostgreSQL,
-  - **Então** a operação falha pela constraint `CHECK` e preserva a integridade da base.
+  - **Dado que** um chamado está em `status = 'aberto'` e tenta-se pular direto para `'resolvido'` (ou reabrir um chamado `'resolvido'`),
+  - **Quando** o `PUT /api/v1/chamados/:id` chega à API,
+  - **Então** a API bloqueia a operação com `HTTP 400 Bad Request` e mensagem explicativa preservando o estado anterior.
 
 ---
 
 ## Limitações Declaradas do MVP 1
 
-1. **Autenticação Ausente na Fase 1 (Aula 09):** As políticas de RLS permitem inserção e leitura anônimas (`WITH CHECK (true)` e `USING (true)`). O vínculo estrito com `auth.uid()` será implementado na Aula 10.
-2. **Sem Anexos Multimídia:** O relato é 100% textual para garantir baixo consumo de banda na rede acadêmica e conformidade imediata com a LGPD.
-3. **Escopo Local:** Focado nas salas e laboratórios do IFPI Campus Teresina Central.
+1. **Autenticação Ausente na Fase 1:** As políticas de RLS no Supabase permitem operações públicas no MVP e o modo demonstração opera em memória (dados resetam ao reiniciar o servidor). Vínculo por usuário (`auth.uid()`) é próximo passo fora deste recorte.
+2. **Triagem Baseada em Regras Determinísticas:** A triagem RF-02 usa vocabulário determinístico auditável (sem chamada paga a LLM externo em tempo de execução), garantindo previsibilidade e execução offline, mas limitada a sinônimos não mapeados.
+3. **Sem Anexos Multimídia:** O relato é 100% textual para garantir baixo consumo de banda na rede acadêmica e conformidade imediata com a LGPD.
+4. **Escopo Local:** Focado nas salas e laboratórios do IFPI Campus Teresina Central.
 
 ---
 
-## Stack Tecnológica Inicial
+## Stack Tecnológica
 
-- **Linguagem / Runtime:** JavaScript (ES Modules) / Node.js
-- **Arquitetura da API RESTful (Aula 10):** 4 camadas (`repositories` -> `controllers` -> `routes` -> `server`) seguindo as restrições formais de Roy Fielding (2000)
-- **Backend-as-a-Service (BaaS):** Supabase (PostgreSQL 15+ gerenciado, PostgREST sobre HTTPS porta 443, Row Level Security)
-- **SDK Oficial:** `@supabase/supabase-js`
+- **Linguagem / Runtime:** JavaScript (ES Modules) / Node.js (v20+ / testado em v24.20.0)
+- **Interface Web:** HTML5 + CSS3 + JavaScript vanilla (`public/`), sem frameworks ou CDNs externos
+- **Arquitetura da API RESTful:** Camadas `domain` + `services` -> `repositories` -> `controllers` -> `routes` -> `server` (`node:http` nativo)
+- **Persistência Dual:** Modo demonstração em memória com seed fictício (`npm run demo` / fallback automático sem segredos) e persistência em nuvem via **Supabase (PostgreSQL 15+ + RLS)** quando `.env.local` estiver configurado
+- **Testes Automatizados:** `node:test` + `node:assert/strict` nativos (`npm test`)
 - **Gerenciamento de Segredos:** Variáveis de ambiente isoladas em `.env.local` (não versionado) com template documentado em `.env.example`
 
 ---
