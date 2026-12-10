@@ -10,7 +10,7 @@ const CATEGORIAS_PERMITIDAS = new Set([
 const PALAVRAS_CRITICAS = {
   eletrica: [
     'curto-circuito',
-    'curto',
+    'curto circuito',
     'choque',
     'faisca',
     'queimado',
@@ -18,7 +18,8 @@ const PALAVRAS_CRITICAS = {
     'incendio',
     'pane total',
     'sem energia',
-    'fio desencapado'
+    'fio desencapado',
+    'disjuntor'
   ],
   climatizacao: [
     'pingando',
@@ -29,7 +30,8 @@ const PALAVRAS_CRITICAS = {
     'nao liga',
     'nao gela',
     'queimado',
-    'curto'
+    'curto-circuito',
+    'curto circuito'
   ],
   rede_ti: [
     'sem internet',

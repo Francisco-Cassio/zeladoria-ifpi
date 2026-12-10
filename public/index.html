@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zeladoria IFPI — Chamados de Manutenção (MVP)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <span class="tag-institucional">IFPI · Campus Teresina Central · TEC-1053</span>
+        <h1>Zeladoria IFPI</h1>
+        <p class="subtitle">Registro e triagem determinística de chamados de manutenção (RF-01 a RF-04)</p>
+      </div>
+      <div id="storage-badge" class="storage-badge" aria-live="polite">Conectando...</div>
+    </div>
+  </header>
+
+  <main class="container layout">
+    <section class="panel form-panel" aria-labelledby="titulo-form">
+      <h2 id="titulo-form">Abrir Novo Chamado (RF-01 / RF-02)</h2>
+      <p class="lgpd-note">
+        <strong>LGPD:</strong> informe apenas dados do equipamento/sala. Não insira CPF, telefone pessoal ou dados sensíveis.
+      </p>
+
+      <form id="form-chamado" novalidate>
+        <div class="field">
+          <label for="titulo">Título do problema *</label>
+          <input id="titulo" name="titulo" type="text" required minlength="5" maxlength="120"
+            placeholder="Ex.: Tomada com curto-circuito na bancada 02" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="sala_bloco">Sala / Bloco *</label>
+            <input id="sala_bloco" name="sala_bloco" type="text" required minlength="3" maxlength="30"
+              placeholder="Ex.: CTC-B3-18" />
+          </div>
+
+          <div class="field">
+            <label for="categoria">Categoria técnica *</label>
+            <select id="categoria" name="categoria" required>
+              <option value="climatizacao">Climatização</option>
+              <option value="eletrica">Elétrica</option>
+              <option value="rede_ti">Rede / TI</option>
+              <option value="projetor_av">Projetor / Áudio e Vídeo</option>
+              <option value="mobiliario">Mobiliário</option>
+              <option value="estrutura">Estrutura</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="criticidade">Criticidade (Oráculo RF-02)</label>
+            <select id="criticidade" name="criticidade">
+              <option value="">Automática (triagem determinística)</option>
+              <option value="critica">Crítica</option>
+              <option value="media">Média</option>
+              <option value="baixa">Baixa</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="solicitante_nome">Identificação funcional (opcional)</label>
+            <input id="solicitante_nome" name="solicitante_nome" type="text" maxlength="80"
+              placeholder="Ex.: Lab. de Redes (Demo)" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="descricao">Descrição técnica (10 a 500 caracteres) *</label>
+          <textarea id="descricao" name="descricao" rows="3" required minlength="10" maxlength="500"
+            placeholder="Descreva o defeito observado e se impede a realização das aulas."></textarea>
+        </div>
+
+        <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
+        <button type="submit" class="btn-primary">Registrar Chamado</button>
+      </form>
+    </section>
+
+    <section class="panel list-panel" aria-labelledby="titulo-lista">
+      <div class="list-header">
+        <h2 id="titulo-lista">Chamados Registrados (RF-03 / RF-04)</h2>
+        <button id="btn-recarregar" type="button" class="btn-secondary">Atualizar</button>
+      </div>
+
+      <div class="kpis" id="kpis">
+        <div class="kpi"><span class="kpi-label">Total</span><strong id="kpi-total">0</strong></div>
+        <div class="kpi kpi-critica"><span class="kpi-label">Críticos</span><strong id="kpi-criticos">0</strong></div>
+        <div class="kpi kpi-atendimento"><span class="kpi-label">Em atendimento</span><strong id="kpi-atendimento">0</strong></div>
+        <div class="kpi kpi-resolvido"><span class="kpi-label">Resolvidos</span><strong id="kpi-resolvidos">0</strong></div>
+      </div>
+
+      <div class="filters">
+        <select id="filtro-categoria" aria-label="Filtrar por categoria">
+          <option value="">Todas as categorias</option>
+          <option value="climatizacao">Climatização</option>
+          <option value="eletrica">Elétrica</option>
+          <option value="rede_ti">Rede / TI</option>
+          <option value="projetor_av">Projetor / AV</option>
+          <option value="mobiliario">Mobiliário</option>
+          <option value="estrutura">Estrutura</option>
+        </select>
+
+        <select id="filtro-status" aria-label="Filtrar por status">
+          <option value="">Todos os status</option>
+          <option value="aberto">Aberto</option>
+          <option value="em_atendimento">Em atendimento</option>
+          <option value="resolvido">Resolvido</option>
+          <option value="cancelado">Cancelado</option>
+        </select>
+
+        <select id="filtro-criticidade" aria-label="Filtrar por criticidade">
+          <option value="">Todas as criticidades</option>
+          <option value="critica">Crítica</option>
+          <option value="media">Média</option>
+          <option value="baixa">Baixa</option>
+        </select>
+
+        <button id="btn-limpar-filtros" type="button" class="btn-secondary">Limpar</button>
+      </div>
+
+      <div id="lista-chamados" class="cards"></div>
+    </section>
+  </main>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

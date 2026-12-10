@@ -1,4 +1,9 @@
 import { chamadosRepository } from '../repositories/chamados.repository.js';
+import {
+  classificarCriticidade,
+  ordenarChamados,
+  validarTransicaoStatus
+} from '../domain/regrasChamados.js';
 
 export const CATEGORIAS_VALIDAS = [
   'climatizacao',
@@ -25,7 +30,7 @@ export const chamadosController = {
         descricao,
         sala_bloco,
         categoria,
-        criticidade = 'media',
+        criticidade,
         status = 'aberto',
         solicitante_nome
       } = req.body || {};
@@ -71,7 +76,17 @@ export const chamadosController = {
         });
       }
 
-      if (!CRITICIDADES_VALIDAS.includes(criticidade)) {
+      // RF-02: Se criticidade for omitida/vazia, aplica triagem deterministica; se enviada, valida pelo Oraculo.
+      const criticidadeFinal =
+        criticidade === undefined || criticidade === null || criticidade === ''
+          ? classificarCriticidade({
+              categoria,
+              titulo: tituloLimpo,
+              descricao: descricaoLimpa
+            })
+          : criticidade;
+
+      if (!CRITICIDADES_VALIDAS.includes(criticidadeFinal)) {
         return res.status(400).json({
           erro: `Criticidade invalida (Oraculo). Validas: ${CRITICIDADES_VALIDAS.join(', ')}`
         });
@@ -88,9 +103,12 @@ export const chamadosController = {
         descricao: descricaoLimpa,
         sala_bloco: salaLimpa,
         categoria,
-        criticidade,
+        criticidade: criticidadeFinal,
         status,
-        solicitante_nome: typeof solicitante_nome === 'string' && solicitante_nome.trim() ? solicitante_nome.trim() : null
+        solicitante_nome:
+          typeof solicitante_nome === 'string' && solicitante_nome.trim()
+            ? solicitante_nome.trim()
+            : null
       });
 
       // Roy Fielding (2000): 201 Created acompanhado do header Location com a URI canônica
@@ -104,7 +122,7 @@ export const chamadosController = {
   async listar(req, res) {
     try {
       const lista = await chamadosRepository.findAll(req.query || {});
-      return res.status(200).json(lista);
+      return res.status(200).json(ordenarChamados(lista));
     } catch (err) {
       return res.status(500).json({ erro: `Erro ao listar chamados: ${err.message}` });
     }
@@ -188,6 +206,13 @@ export const chamadosController = {
       const existente = await chamadosRepository.findById(id);
       if (!existente) {
         return res.status(404).json({ erro: 'Chamado nao encontrado.' });
+      }
+
+      if (atualizacao.status !== undefined) {
+        const verificacao = validarTransicaoStatus(existente.status, atualizacao.status);
+        if (!verificacao.valido) {
+          return res.status(400).json({ erro: verificacao.motivo });
+        }
       }
 
       const atualizado = await chamadosRepository.update(id, atualizacao);

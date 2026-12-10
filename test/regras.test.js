@@ -86,6 +86,15 @@ test('RF-02.7: categoria fora do dominio oficial deve lancar erro (Oraculo)', ()
   );
 });
 
+test('RF-02.8: revisao humana - termo "cabo curto" nao deve disparar falso positivo de curto-circuito', () => {
+  const resultado = classificarCriticidade({
+    categoria: 'eletrica',
+    titulo: 'Cabo curto na extensao da bancada',
+    descricao: 'O cabo de energia ficou curto para alcancar a tomada lateral da sala.'
+  });
+  assert.equal(resultado, 'media');
+});
+
 // ============================================================================
 // RF-03: Ordenacao por Criticidade e Data (com imutabilidade)
 // ============================================================================
