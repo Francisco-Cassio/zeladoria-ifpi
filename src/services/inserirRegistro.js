@@ -7,6 +7,13 @@ import { supabase } from './supabaseClient.js';
  */
 export async function cadastrarNoSupabase(dadosFormulario) {
   try {
+    if (!supabase) {
+      return {
+        sucesso: false,
+        erro: 'Supabase nao configurado no ambiente (.env.local ausente ou modo memoria ativo).'
+      };
+    }
+
     // 1. Validação prévia no cliente (Fail Fast)
     if (!dadosFormulario || Object.keys(dadosFormulario).length === 0) {
       return { sucesso: false, erro: 'Os dados do formulário não podem estar vazios.' };

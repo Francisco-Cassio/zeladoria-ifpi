@@ -1,10 +1,12 @@
 {
   "name": "zeladoria-ifpi",
-  "version": "0.1.0",
-  "description": "Sistema web de registro e triagem de chamados de manutenção do IFPI com Supabase e RLS",
+  "version": "1.0.0",
+  "description": "Sistema web de registro e triagem de chamados de manutenção do IFPI com API RESTful, Oráculo determinístico e suporte a modo local/Supabase",
   "type": "module",
   "scripts": {
-    "test": "node --test test/contrato.test.js",
+    "start": "node src/server.js",
+    "demo": "node src/server.js --memory",
+    "test": "node --test test/*.test.js",
     "smoke-test": "node src/services/test-insert.js"
   },
   "keywords": [
@@ -12,7 +14,8 @@
     "supabase",
     "postgresql",
     "rls",
-    "mvp"
+    "mvp",
+    "rest"
   ],
   "license": "MIT",
   "dependencies": {

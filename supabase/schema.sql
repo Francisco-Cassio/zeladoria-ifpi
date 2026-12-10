@@ -45,9 +45,9 @@ COMMENT ON TABLE public.chamados_manutencao IS
 ALTER TABLE public.chamados_manutencao ENABLE ROW LEVEL SECURITY;
 
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT SELECT, INSERT ON TABLE public.chamados_manutencao TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.chamados_manutencao TO anon, authenticated;
 
--- Políticas idempotentes para a fase MVP 1 (sem auth.uid() na Aula 09)
+-- Políticas idempotentes para a fase MVP 1 (sem auth.uid())
 DROP POLICY IF EXISTS "Permitir insercao publica anonima" ON public.chamados_manutencao;
 CREATE POLICY "Permitir insercao publica anonima"
     ON public.chamados_manutencao
@@ -60,7 +60,20 @@ CREATE POLICY "Permitir leitura publica"
     FOR SELECT
     USING (true);
 
--- 3. DADOS DE DEMONSTRAÇÃO (SEED)
+DROP POLICY IF EXISTS "Permitir atualizacao publica" ON public.chamados_manutencao;
+CREATE POLICY "Permitir atualizacao publica"
+    ON public.chamados_manutencao
+    FOR UPDATE
+    USING (true)
+    WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Permitir exclusao publica" ON public.chamados_manutencao;
+CREATE POLICY "Permitir exclusao publica"
+    ON public.chamados_manutencao
+    FOR DELETE
+    USING (true);
+
+-- 3. DADOS DE DEMONSTRAÇÃO FICTÍCIOS (SEED)
 INSERT INTO public.chamados_manutencao (
     titulo,
     descricao,
@@ -77,7 +90,7 @@ INSERT INTO public.chamados_manutencao (
     'climatizacao',
     'critica',
     'aberto',
-    'Prof. Aislan Rafael'
+    'Laboratório de Redes (Demo)'
 ),
 (
     'Projetor multimídia com mau contato no cabo HDMI',
@@ -86,5 +99,5 @@ INSERT INTO public.chamados_manutencao (
     'projetor_av',
     'media',
     'em_atendimento',
-    'Coordenação ADS'
+    'Coordenação ADS (Demo)'
 );

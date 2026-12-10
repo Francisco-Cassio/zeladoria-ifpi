@@ -1,8 +1,9 @@
-import { supabase } from '../services/supabaseClient.js';
+import { supabase, isSupabaseConfigured } from '../services/supabaseClient.js';
+import { chamadosMemoryRepository } from './chamados.memory.repository.js';
 
 const TABELA = 'chamados_manutencao';
 
-export const chamadosRepository = {
+const chamadosSupabaseRepository = {
   async create(dados) {
     const { data, error } = await supabase
       .from(TABELA)
@@ -58,4 +59,33 @@ export const chamadosRepository = {
     if (error) throw error;
     return Array.isArray(data) && data.length > 0;
   }
+};
+
+let overrideMode = null;
+
+export function setStorageMode(mode) {
+  if (mode !== 'memory' && mode !== 'supabase' && mode !== null) {
+    throw new Error(`Modo de armazenamento invalido: ${mode}`);
+  }
+  overrideMode = mode;
+}
+
+export function getStorageMode() {
+  if (overrideMode) return overrideMode;
+  if (process.env.STORAGE_MODE === 'memory') return 'memory';
+  return isSupabaseConfigured ? 'supabase' : 'memory';
+}
+
+function activeRepo() {
+  return getStorageMode() === 'supabase' && supabase
+    ? chamadosSupabaseRepository
+    : chamadosMemoryRepository;
+}
+
+export const chamadosRepository = {
+  create: (dados) => activeRepo().create(dados),
+  findAll: (filtros) => activeRepo().findAll(filtros),
+  findById: (id) => activeRepo().findById(id),
+  update: (id, dados) => activeRepo().update(id, dados),
+  remove: (id) => activeRepo().remove(id)
 };

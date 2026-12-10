@@ -1,11 +1,15 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { server } from '../src/server.js';
+import { setStorageMode } from '../src/repositories/chamados.repository.js';
+import { chamadosMemoryRepository } from '../src/repositories/chamados.memory.repository.js';
 
 let baseUrl = '';
 let idCriado = '';
 
 before(async () => {
+  setStorageMode('memory');
+  chamadosMemoryRepository.resetSeed();
   await new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();

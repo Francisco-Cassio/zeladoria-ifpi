@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Carrega .env.local automaticamente quando executado via Node.js no terminal (Smoke Test)
 function carregarEnvLocalNoNode() {
   if (typeof process === 'undefined' || !process.env) return;
   const raizProjeto = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -31,7 +30,10 @@ function carregarEnvLocalNoNode() {
 
 carregarEnvLocalNoNode();
 
-// 1. Carregamento defensivo seguro (compatível com Vite, Next.js e Node sem quebrar por 'process is not defined')
+const forcarMemoria =
+  (typeof process !== 'undefined' && process.env?.STORAGE_MODE === 'memory') ||
+  (typeof process !== 'undefined' && Array.isArray(process.argv) && process.argv.includes('--memory'));
+
 const supabaseUrl =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) ||
   (typeof process !== 'undefined' && process.env?.VITE_SUPABASE_URL) ||
@@ -44,11 +46,11 @@ const supabaseAnonKey =
   (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_SUPABASE_ANON_KEY) ||
   (typeof process !== 'undefined' && process.env?.SUPABASE_ANON_KEY);
 
-// 2. Validação defensiva precoce (evita falhas silenciosas)
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.error('[ERRO CRÍTICO] Variáveis de ambiente do Supabase não configuradas no .env.local!');
-  throw new Error('Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY antes de inicializar o app.');
-}
+const temCredenciaisReais =
+  Boolean(supabaseUrl && supabaseAnonKey) &&
+  !String(supabaseUrl).includes('seu-projeto.supabase.co') &&
+  !String(supabaseAnonKey).includes('sua-chave-anon');
 
-// 3. Exportação da instância singleton do cliente
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export const isSupabaseConfigured = !forcarMemoria && temCredenciaisReais;
+
+export const supabase = isSupabaseConfigured ? createClient(supabaseUrl, supabaseAnonKey) : null;

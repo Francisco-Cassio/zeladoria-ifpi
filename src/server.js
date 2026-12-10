@@ -1,8 +1,19 @@
 import http from 'node:http';
-import { URL } from 'node:url';
-import { chamadosController } from './controllers/chamados.controller.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { URL, fileURLToPath } from 'node:url';
+import { despacharRotaChamados } from './routes/chamados.routes.js';
+import { getStorageMode } from './repositories/chamados.repository.js';
 
 const PORT = process.env.PORT || 3000;
+const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8'
+};
 
 function criarResHelper(res) {
   return {
@@ -24,6 +35,18 @@ function criarResHelper(res) {
   };
 }
 
+function tentarServirEstatico(pathname, res) {
+  const relativo = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  const caminhoResolvido = path.resolve(PUBLIC_DIR, relativo);
+  if (!caminhoResolvido.startsWith(PUBLIC_DIR)) return false;
+  if (!fs.existsSync(caminhoResolvido) || !fs.statSync(caminhoResolvido).isFile()) return false;
+  const ext = path.extname(caminhoResolvido).toLowerCase();
+  res.statusCode = 200;
+  res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
+  res.end(fs.readFileSync(caminhoResolvido));
+  return true;
+}
+
 export const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
@@ -38,6 +61,13 @@ export const server = http.createServer(async (req, res) => {
   const pathname = parsedUrl.pathname.replace(/\/+$/, '') || '/';
   const query = Object.fromEntries(parsedUrl.searchParams.entries());
   const resHelper = criarResHelper(res);
+
+  if (req.method === 'GET' && pathname === '/api/v1/health') {
+    return resHelper.status(200).json({
+      status: 'ok',
+      storage: getStorageMode()
+    });
+  }
 
   // Leitura do corpo JSON para POST e PUT
   let body = {};
@@ -54,18 +84,11 @@ export const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Roteamento RESTful: /api/v1/chamados e /api/v1/chamados/:id
-  if (pathname === '/api/v1/chamados') {
-    if (req.method === 'GET') return chamadosController.listar({ query }, resHelper);
-    if (req.method === 'POST') return chamadosController.criar({ body }, resHelper);
-  }
+  const resultadoRota = despacharRotaChamados(req.method, pathname, { query, body }, resHelper);
+  if (resultadoRota) return resultadoRota;
 
-  const matchId = pathname.match(/^\/api\/v1\/chamados\/([^/]+)$/);
-  if (matchId) {
-    const id = matchId[1];
-    if (req.method === 'GET') return chamadosController.obterPorId({ params: { id } }, resHelper);
-    if (req.method === 'PUT') return chamadosController.atualizar({ params: { id }, body }, resHelper);
-    if (req.method === 'DELETE') return chamadosController.remover({ params: { id } }, resHelper);
+  if (req.method === 'GET' && !pathname.startsWith('/api/')) {
+    if (tentarServirEstatico(pathname, res)) return;
   }
 
   return resHelper.status(404).json({ erro: 'Rota nao encontrada.' });
@@ -73,6 +96,8 @@ export const server = http.createServer(async (req, res) => {
 
 if (process.argv[1] && process.argv[1].endsWith('server.js')) {
   server.listen(PORT, () => {
-    console.log(`[Zeladoria IFPI API] Servidor RESTful rodando em http://localhost:${PORT}/api/v1/chamados`);
+    const modo = getStorageMode();
+    console.log(`[Zeladoria IFPI] Servidor rodando em http://localhost:${PORT} (armazenamento: ${modo})`);
+    console.log(`[Zeladoria IFPI] API RESTful: http://localhost:${PORT}/api/v1/chamados`);
   });
 }
